@@ -29,11 +29,19 @@ class MultivariateDetector:
         self.history: dict[str, deque[np.ndarray]] = {}
 
     def warm_start(self, samples: Iterable[MetricSample]) -> None:
-        """Load complete historical metric vectors without emitting anomalies."""
+        """Load complete finite metric vectors without emitting anomalies."""
         for sample in samples:
             if not all(metric in sample.metrics for metric in self.metrics):
                 continue
-            values = np.array([sample.metrics[name] for name in self.metrics], dtype=float)
+            raw_values = [sample.metrics[name] for name in self.metrics]
+            if any(isinstance(value, bool) for value in raw_values):
+                continue
+            try:
+                values = np.asarray(raw_values, dtype=float)
+            except (TypeError, ValueError):
+                continue
+            if not np.isfinite(values).all():
+                continue
             history = self.history.setdefault(sample.host, deque(maxlen=self.window))
             history.append(values)
 

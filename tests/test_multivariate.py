@@ -36,3 +36,18 @@ def test_multivariate_detector_isolated_by_host():
         {"cpu_percent": 99, "memory_percent": 1, "disk_percent": 99},
     )
     assert detector.update(other) is None
+
+
+def test_warm_start_skips_incomplete_and_non_finite_vectors():
+    detector = MultivariateDetector(warmup=10, window=20)
+    valid = sample(0, 20.0, 40.0, 50.0)
+    non_finite = sample(1, 30.0, float("nan"), 60.0)
+    incomplete = MetricSample(
+        datetime.now(timezone.utc), "host-a",
+        {"cpu_percent": 30.0, "memory_percent": 40.0},
+    )
+
+    detector.warm_start([valid, non_finite, incomplete])
+
+    assert len(detector.history["host-a"]) == 1
+    assert detector.history["host-a"][0].tolist() == [20.0, 40.0, 50.0]

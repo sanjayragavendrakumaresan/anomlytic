@@ -1,6 +1,7 @@
 """Online rolling median/MAD detector."""
 from __future__ import annotations
 
+import math
 from collections import defaultdict, deque
 from statistics import median
 from typing import Iterable
@@ -21,10 +22,12 @@ class RollingRobustDetector(Detector):
         )
 
     def warm_start(self, samples: Iterable[MetricSample]) -> None:
-        """Load historical values without evaluating them as new observations."""
+        """Load finite numeric historical values without evaluating them as observations."""
         for sample in samples:
             for metric, raw_value in sample.metrics.items():
-                if metric.startswith("network_bytes_"):
+                if metric.startswith("network_bytes_") or isinstance(raw_value, bool):
+                    continue
+                if not isinstance(raw_value, (int, float)) or not math.isfinite(raw_value):
                     continue
                 self.history[(sample.host, metric)].append(float(raw_value))
 
