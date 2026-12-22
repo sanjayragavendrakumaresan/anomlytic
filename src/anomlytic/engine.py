@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import time
+from datetime import datetime
 from threading import Event
 
 from anomlytic.alerts import WebhookAlerter
@@ -10,6 +11,7 @@ from anomlytic.collectors.host import HostCollector
 from anomlytic.config import Settings, settings
 from anomlytic.detectors.multivariate import MultivariateDetector
 from anomlytic.detectors.robust import RollingRobustDetector
+from anomlytic.models import MetricSample
 from anomlytic.storage.sqlite import SQLiteStore
 from anomlytic.validation import validate_sample
 
@@ -35,6 +37,32 @@ class MonitoringEngine:
             window=max(config.rolling_window, 100),
             warmup=max(config.warmup_samples, 40),
         )
+        self._restore_detector_history()
+
+    def _restore_detector_history(self) -> int:
+        """Seed detector windows from recent persisted samples for this host."""
+        limit = max(self.robust.window, self.multivariate.window)
+        rows = self.store.recent_samples(limit=limit, host=self.collector.host)
+        samples = [
+            MetricSample(
+                timestamp=datetime.fromisoformat(row["timestamp"]),
+                host=row["host"],
+                metrics={
+                    key: float(value)
+                    for key, value in row.items()
+                    if key not in {"timestamp", "host"}
+                },
+            )
+            for row in rows
+        ]
+        self.robust.warm_start(samples)
+        self.multivariate.warm_start(samples)
+        if samples:
+            logger.info(
+                "Restored detector history for host %s from %d persisted samples",
+                self.collector.host, len(samples),
+            )
+        return len(samples)
 
     def collect_once(self) -> list[dict]:
         sample = self.collector.collect()

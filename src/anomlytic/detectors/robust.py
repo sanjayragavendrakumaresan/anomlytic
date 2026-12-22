@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import defaultdict, deque
 from statistics import median
+from typing import Iterable
 
 from anomlytic.detectors.base import Detector
 from anomlytic.models import Anomaly, MetricSample
@@ -18,6 +19,14 @@ class RollingRobustDetector(Detector):
         self.history: dict[tuple[str, str], deque[float]] = defaultdict(
             lambda: deque(maxlen=window)
         )
+
+    def warm_start(self, samples: Iterable[MetricSample]) -> None:
+        """Load historical values without evaluating them as new observations."""
+        for sample in samples:
+            for metric, raw_value in sample.metrics.items():
+                if metric.startswith("network_bytes_"):
+                    continue
+                self.history[(sample.host, metric)].append(float(raw_value))
 
     def update(self, sample: MetricSample) -> Anomaly | None:
         evidence: dict[str, dict[str, float]] = {}

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import deque
+from typing import Iterable
 
 import numpy as np
 
@@ -26,6 +27,15 @@ class MultivariateDetector:
         self.metrics, self.window, self.warmup = metrics, window, warmup
         self.threshold, self.regularisation = threshold, regularisation
         self.history: dict[str, deque[np.ndarray]] = {}
+
+    def warm_start(self, samples: Iterable[MetricSample]) -> None:
+        """Load complete historical metric vectors without emitting anomalies."""
+        for sample in samples:
+            if not all(metric in sample.metrics for metric in self.metrics):
+                continue
+            values = np.array([sample.metrics[name] for name in self.metrics], dtype=float)
+            history = self.history.setdefault(sample.host, deque(maxlen=self.window))
+            history.append(values)
 
     def update(self, sample: MetricSample) -> Anomaly | None:
         if not all(metric in sample.metrics for metric in self.metrics):

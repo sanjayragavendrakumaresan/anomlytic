@@ -1,8 +1,9 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from anomlytic.config import Settings
 from anomlytic.engine import MonitoringEngine
 from anomlytic.models import MetricSample
+from anomlytic.storage.sqlite import SQLiteStore
 
 
 class FakeCollector:
@@ -25,3 +26,32 @@ def test_engine_collect_once_persists_sample(tmp_path):
     engine = MonitoringEngine(config, FakeCollector(), alerter=NullAlerter())
     assert engine.collect_once() == []
     assert len(engine.store.recent_samples(1)) == 1
+
+
+def test_engine_restores_recent_history_for_its_host(tmp_path):
+    config = Settings(db_path=tmp_path / "warm-start.db", warmup_samples=5, rolling_window=10)
+    store = SQLiteStore(config.db_path)
+    now = datetime.now(timezone.utc)
+    for index in range(12):
+        store.add_sample(MetricSample(
+            now - timedelta(seconds=12 - index), "fake-host",
+            {
+                "cpu_percent": 20.0 + index,
+                "memory_percent": 40.0 + index / 2,
+                "disk_percent": 50.0,
+            },
+        ))
+    store.add_sample(MetricSample(
+        now, "another-host",
+        {"cpu_percent": 99.0, "memory_percent": 99.0, "disk_percent": 99.0},
+    ))
+
+    engine = MonitoringEngine(config, FakeCollector(), store=store, alerter=NullAlerter())
+
+    assert len(engine.robust.history[("fake-host", "cpu_percent")]) == 10
+    assert len(engine.multivariate.history["fake-host"]) == 12
+    assert "another-host" not in engine.robust.history
+    assert "another-host" not in engine.multivariate.history
+    assert engine.collect_once() == []
+    assert len(engine.robust.history[("fake-host", "cpu_percent")]) == 10
+    assert len(engine.multivariate.history["fake-host"]) == 13
