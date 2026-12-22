@@ -40,26 +40,37 @@ class MonitoringEngine:
         self._restore_detector_history()
 
     def _restore_detector_history(self) -> int:
-        """Seed detector windows from recent persisted samples for this host."""
+        """Seed detector windows from valid persisted samples for this host."""
         limit = max(self.robust.window, self.multivariate.window)
-        rows = self.store.recent_samples(limit=limit, host=self.collector.host)
-        samples = [
-            MetricSample(
-                timestamp=datetime.fromisoformat(row["timestamp"]),
-                host=row["host"],
-                metrics={
-                    key: float(value)
-                    for key, value in row.items()
-                    if key not in {"timestamp", "host"}
-                },
-            )
-            for row in rows
-        ]
+        try:
+            rows = self.store.recent_samples(limit=limit, host=self.collector.host)
+        except (ValueError, TypeError, OSError) as exc:
+            logger.warning("Could not restore detector history from storage: %s", exc)
+            return 0
+
+        samples: list[MetricSample] = []
+        for row in rows:
+            try:
+                sample = MetricSample(
+                    timestamp=datetime.fromisoformat(row["timestamp"]),
+                    host=row["host"],
+                    metrics={
+                        key: float(value)
+                        for key, value in row.items()
+                        if key not in {"timestamp", "host"}
+                    },
+                )
+                validate_sample(sample)
+            except (KeyError, TypeError, ValueError) as exc:
+                logger.warning("Skipping invalid persisted sample during warm start: %s", exc)
+                continue
+            samples.append(sample)
+
         self.robust.warm_start(samples)
         self.multivariate.warm_start(samples)
         if samples:
             logger.info(
-                "Restored detector history for host %s from %d persisted samples",
+                "Restored detector history for host %s from %d valid persisted samples",
                 self.collector.host, len(samples),
             )
         return len(samples)

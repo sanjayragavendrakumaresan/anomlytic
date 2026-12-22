@@ -55,3 +55,22 @@ def test_engine_restores_recent_history_for_its_host(tmp_path):
     assert engine.collect_once() == []
     assert len(engine.robust.history[("fake-host", "cpu_percent")]) == 10
     assert len(engine.multivariate.history["fake-host"]) == 13
+
+
+def test_engine_skips_invalid_persisted_samples_during_warm_start(tmp_path):
+    config = Settings(db_path=tmp_path / "invalid-warm-start.db", warmup_samples=5, rolling_window=10)
+    store = SQLiteStore(config.db_path)
+    now = datetime.now(timezone.utc)
+    store.add_sample(MetricSample(
+        now - timedelta(seconds=2), "fake-host",
+        {"cpu_percent": 20.0, "memory_percent": 40.0, "disk_percent": 50.0},
+    ))
+    store.add_sample(MetricSample(
+        now - timedelta(seconds=1), "fake-host",
+        {"cpu_percent": float("nan"), "memory_percent": 40.0, "disk_percent": 50.0},
+    ))
+
+    engine = MonitoringEngine(config, FakeCollector(), store=store, alerter=NullAlerter())
+
+    assert len(engine.robust.history[("fake-host", "cpu_percent")]) == 1
+    assert len(engine.multivariate.history["fake-host"]) == 1
