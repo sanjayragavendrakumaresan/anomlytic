@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+from datetime import datetime, timedelta, timezone
 
 
 def main() -> None:
@@ -14,6 +15,17 @@ def main() -> None:
     commands.add_parser("sample", help="collect and store one host sample")
     monitor = commands.add_parser("monitor", help="continuously collect and analyse host metrics")
     monitor.add_argument("--interval", type=float, default=None)
+    cleanup = commands.add_parser(
+        "cleanup", help="remove stored samples and anomalies older than a retention period"
+    )
+    cleanup.add_argument(
+        "--days", type=int, default=30,
+        help="retain this many days of history (default: 30)",
+    )
+    cleanup.add_argument(
+        "--dry-run", action="store_true",
+        help="show how many records would be deleted without deleting them",
+    )
     api = commands.add_parser("api", help="start the optional local HTTP API")
     api.add_argument("--host", default=None)
     api.add_argument("--port", type=int, default=None)
@@ -35,6 +47,17 @@ def main() -> None:
             engine.run_forever(interval=args.interval)
         except KeyboardInterrupt:
             print("\nMonitoring stopped.")
+    elif args.command == "cleanup":
+        if args.days < 1:
+            parser.error("--days must be at least 1")
+        engine = MonitoringEngine()
+        cutoff = datetime.now(timezone.utc) - timedelta(days=args.days)
+        counts = engine.store.prune_before(cutoff, dry_run=args.dry_run)
+        action = "Would delete" if args.dry_run else "Deleted"
+        print(
+            f"{action} {counts['samples']} samples and "
+            f"{counts['anomalies']} anomalies older than {args.days} days."
+        )
     elif args.command == "api":
         try:
             import uvicorn

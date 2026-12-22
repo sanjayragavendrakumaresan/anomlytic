@@ -4,8 +4,12 @@
 - `anomlytic init`: create/check the local SQLite schema.
 - `anomlytic sample`: store a single local host sample.
 - `anomlytic monitor --interval 5`: continuously collect telemetry; Ctrl+C stops it.
-- `anomlytic api`: start the optional HTTP API.
+- `anomlytic cleanup --days 30 --dry-run`: preview how many samples and anomalies are older than 30 days.
+- `anomlytic cleanup --days 30`: permanently delete samples and anomalies older than 30 days.
+- `anomlytic api`: start the optional local HTTP API.
 - `streamlit run dashboard/app.py`: start the dashboard in another terminal.
+
+Cleanup defaults to a 30-day retention period. Run it manually when you want to reclaim database space; monitoring does not delete history automatically. The dry-run option is recommended before permanent deletion.
 
 ## Data and privacy
 The default database is `./anomlytic.db`. It contains hostnames, timestamps and utilisation metrics. Keep it local and do not commit it. No outbound request occurs unless a webhook URL is configured.

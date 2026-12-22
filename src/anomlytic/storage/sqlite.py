@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -100,3 +101,26 @@ class SQLiteStore:
         with self._connect() as db:
             rows = db.execute("SELECT DISTINCT host FROM samples ORDER BY host").fetchall()
         return [row["host"] for row in rows]
+
+    def prune_before(self, cutoff: datetime, dry_run: bool = False) -> dict[str, int]:
+        """Delete records older than cutoff, or report counts without deleting."""
+        cutoff_value = cutoff.isoformat()
+        with self._connect() as db:
+            sample_count = db.execute(
+                "SELECT COUNT(*) FROM samples WHERE julianday(timestamp) < julianday(?)",
+                (cutoff_value,),
+            ).fetchone()[0]
+            anomaly_count = db.execute(
+                "SELECT COUNT(*) FROM anomalies WHERE julianday(timestamp) < julianday(?)",
+                (cutoff_value,),
+            ).fetchone()[0]
+            if not dry_run:
+                db.execute(
+                    "DELETE FROM samples WHERE julianday(timestamp) < julianday(?)",
+                    (cutoff_value,),
+                )
+                db.execute(
+                    "DELETE FROM anomalies WHERE julianday(timestamp) < julianday(?)",
+                    (cutoff_value,),
+                )
+        return {"samples": int(sample_count), "anomalies": int(anomaly_count)}
