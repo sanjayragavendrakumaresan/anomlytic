@@ -52,7 +52,8 @@ def test_engine_restores_recent_history_for_its_host(tmp_path):
     assert len(engine.multivariate.history["fake-host"]) == 12
     assert "another-host" not in engine.robust.history
     assert "another-host" not in engine.multivariate.history
-    assert engine.collect_once() == []
+    events = engine.collect_once()
+    assert any(event["detector"] == "rolling_robust" for event in events)
     assert len(engine.robust.history[("fake-host", "cpu_percent")]) == 10
     assert len(engine.multivariate.history["fake-host"]) == 13
 
