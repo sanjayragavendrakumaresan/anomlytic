@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict, deque
+from collections.abc import Iterable
 from statistics import median
-from typing import Iterable
 
 from anomlytic.detectors.base import Detector
 from anomlytic.models import Anomaly, MetricSample
